@@ -2,10 +2,16 @@
 useDefault = true
 
 [allowlist]
-description = "Local development placeholders"
+description = "Local placeholders and the vendored BMAD checksum manifest"
 regexTarget = "line"
-paths = ['''(?:^|[\\/])target[\\/]''']
+paths = [
+    '''(?:^|[\\/])target[\\/]''',
+    # Vendored file: one sha256 per skill document, no credential in it.
+    '''_bmad[\\/]_config[\\/]files-manifest\.csv''',
+]
 regexes = [
     '''change-me''',
     '''dev-token''',
+    # The value this repository ships; `settings.rs` refuses it outside development.
+    '''template-cursor-secret-32-bytes!''',
 ]
