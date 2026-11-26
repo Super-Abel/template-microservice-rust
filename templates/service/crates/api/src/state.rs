@@ -28,6 +28,9 @@ pub struct Auth {
 pub struct AppState {
     pub store: Arc<dyn SampleStoreFactory>,
     pub auth: Auth,
+    /// Signs the page markers. A secret like any other: it never reaches a client, and a
+    /// cursor from another service is refused.
+    pub cursor_secret: String,
     pub readiness: Arc<Vec<Check>>,
     pub ports: Arc<Ports>,
 }
@@ -36,12 +39,14 @@ impl AppState {
     pub fn new(
         store: Arc<dyn SampleStoreFactory>,
         auth: Auth,
+        cursor_secret: String,
         readiness: Vec<Check>,
         ports: Ports,
     ) -> Self {
         Self {
             store,
             auth,
+            cursor_secret,
             readiness: Arc::new(readiness),
             ports: Arc::new(ports),
         }
@@ -53,6 +58,7 @@ impl Clone for AppState {
         Self {
             store: Arc::clone(&self.store),
             auth: self.auth.clone(),
+            cursor_secret: self.cursor_secret.clone(),
             readiness: Arc::clone(&self.readiness),
             ports: Arc::clone(&self.ports),
         }

@@ -11,7 +11,7 @@ pub use ports::{
     SampleUnitOfWork, StoredResponse,
 };
 pub use relay::relay_once;
-pub use samples::{create_sample, get_sample};
+pub use samples::{create_sample, delete_sample, get_sample, list_samples, update_sample};
 
 #[cfg(test)]
 mod tests;

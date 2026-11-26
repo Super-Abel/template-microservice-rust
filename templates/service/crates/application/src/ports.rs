@@ -32,12 +32,21 @@ pub trait SampleUnitOfWork: Send + Sync {
     /// missing. Collapsing the two would replay a stored response as a new one.
     async fn replay(&self, key: &str) -> Result<Option<StoredResponse>, DomainError>;
     async fn get(&self, id: &str) -> Result<Option<Sample>, DomainError>;
+    /// One page of samples in `id` order, starting after `after_id`. The `limit` is already
+    /// the window plus one: the difference between `limit` and `limit + 1` rows is what
+    /// tells a last page from a full one, without a second query for a count.
+    async fn list(&self, after_id: Option<&str>, limit: i64) -> Result<Vec<Sample>, DomainError>;
     async fn insert(
         &mut self,
         sample: Sample,
         event: SampleCreated,
         stored: StoredResponse,
     ) -> Result<(), DomainError>;
+    /// Write back an aggregate a use case mutated. `insert` creates, `save` replaces.
+    /// `expected_version` is the version the use case read: a row that moved underneath it
+    /// answers `version-conflict` instead of losing the other writer's change.
+    async fn save(&mut self, sample: Sample, expected_version: u32) -> Result<(), DomainError>;
+    async fn remove(&mut self, id: &str, expected_version: u32) -> Result<(), DomainError>;
 }
 
 /// Opens one unit of work per request. Object-safe on purpose: the transport holds this
