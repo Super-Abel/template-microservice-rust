@@ -52,3 +52,55 @@ pub async fn get_sample(
     require(actor, Permission::SamplesRead.as_str())?;
     uow.get(id).await?.ok_or_else(not_found)
 }
+
+/// One page and the cursor that follows it, `None` on the last page. `limit + 1` rows come
+/// back from the port so the use case knows whether a next page exists.
+pub async fn list_samples(
+    uow: &(impl SampleUnitOfWork + ?Sized),
+    actor: &Actor,
+    after_id: Option<&str>,
+    limit: i64,
+) -> Result<(Vec<Sample>, Option<String>), DomainError> {
+    require(actor, Permission::SamplesRead.as_str())?;
+    let rows = uow.list(after_id, limit + 1).await?;
+    let has_more = rows.len() as i64 > limit;
+    let page = if has_more {
+        rows[..limit as usize].to_vec()
+    } else {
+        rows
+    };
+    let next = if has_more {
+        page.last().map(|sample| sample.id.clone())
+    } else {
+        None
+    };
+    Ok((page, next))
+}
+
+pub async fn update_sample(
+    uow: &mut (impl SampleUnitOfWork + ?Sized),
+    actor: &Actor,
+    id: &str,
+    name: &str,
+    expected_version: u32,
+) -> Result<Sample, DomainError> {
+    require(actor, Permission::SamplesWrite.as_str())?;
+    let mut sample = uow.get(id).await?.ok_or_else(not_found)?;
+    sample.rename(name, expected_version)?;
+    uow.save(sample.clone(), expected_version).await?;
+    Ok(sample)
+}
+
+/// The domain check rejects a stale caller; `remove` carries the version again so a write
+/// that landed between the read and the delete is refused rather than quietly overwritten.
+pub async fn delete_sample(
+    uow: &mut (impl SampleUnitOfWork + ?Sized),
+    actor: &Actor,
+    id: &str,
+    expected_version: u32,
+) -> Result<(), DomainError> {
+    require(actor, Permission::SamplesWrite.as_str())?;
+    let sample = uow.get(id).await?.ok_or_else(not_found)?;
+    sample.assert_version(expected_version)?;
+    uow.remove(id, expected_version).await
+}

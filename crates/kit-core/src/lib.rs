@@ -126,6 +126,43 @@ pub fn body_hash(raw: &[u8]) -> String {
         .collect()
 }
 
+/// A page marker that was not signed with this service's secret.
+pub fn cursor_invalid() -> DomainError {
+    DomainError {
+        status: 400,
+        code: "cursor-invalid",
+        detail: "Le curseur est invalide.",
+    }
+}
+
+/// A conditional write without the version it was written against.
+pub fn if_match_required() -> DomainError {
+    DomainError {
+        status: 428,
+        code: "if-match-required",
+        detail: "If-Match est obligatoire.",
+    }
+}
+
+/// An `If-Match` header that carries no readable version.
+pub fn if_match_invalid() -> DomainError {
+    DomainError {
+        status: 400,
+        code: "if-match-invalid",
+        detail: "If-Match est invalide.",
+    }
+}
+
+/// A page size outside the window this API serves. Refused rather than clamped: a client
+/// that asks for 5 000 rows has a bug, and answering 100 would hide it.
+pub fn limit_invalid() -> DomainError {
+    DomainError {
+        status: 400,
+        code: "limit-invalid",
+        detail: "La taille de page doit etre entre 1 et 100.",
+    }
+}
+
 pub fn new_id() -> String {
     uuid::Uuid::now_v7().to_string()
 }

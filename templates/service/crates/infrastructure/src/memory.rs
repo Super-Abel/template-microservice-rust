@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use application::{SampleStoreFactory, SampleUnitOfWork, StoredResponse};
 use async_trait::async_trait;
 use domain::{Sample, SampleCreated};
-use kit_core::DomainError;
+use kit_core::{version_conflict, DomainError};
 
 #[derive(Default)]
 struct Db {
@@ -72,6 +72,21 @@ impl SampleUnitOfWork for MemoryUnitOfWork {
         Ok(self.store.lock().samples.get(id).cloned())
     }
 
+    /// Same shape as the Postgres page: `id > after`, ordered by id, capped at `limit`.
+    async fn list(&self, after_id: Option<&str>, limit: i64) -> Result<Vec<Sample>, DomainError> {
+        let mut rows: Vec<Sample> = self
+            .store
+            .lock()
+            .samples
+            .values()
+            .filter(|sample| after_id.is_none_or(|after| sample.id.as_str() > after))
+            .cloned()
+            .collect();
+        rows.sort_by(|left, right| left.id.cmp(&right.id));
+        rows.truncate(limit.max(0) as usize);
+        Ok(rows)
+    }
+
     async fn insert(
         &mut self,
         sample: Sample,
@@ -82,6 +97,32 @@ impl SampleUnitOfWork for MemoryUnitOfWork {
         db.samples.insert(sample.id.clone(), sample);
         db.keys.insert(stored.key.clone(), stored);
         db.events.push(event);
+        Ok(())
+    }
+
+    async fn save(&mut self, sample: Sample, expected_version: u32) -> Result<(), DomainError> {
+        let mut db = self.store.lock();
+        if !db
+            .samples
+            .get(&sample.id)
+            .is_some_and(|stored| stored.version == expected_version)
+        {
+            return Err(version_conflict());
+        }
+        db.samples.insert(sample.id.clone(), sample);
+        Ok(())
+    }
+
+    async fn remove(&mut self, id: &str, expected_version: u32) -> Result<(), DomainError> {
+        let mut db = self.store.lock();
+        if !db
+            .samples
+            .get(id)
+            .is_some_and(|stored| stored.version == expected_version)
+        {
+            return Err(version_conflict());
+        }
+        db.samples.remove(id);
         Ok(())
     }
 }

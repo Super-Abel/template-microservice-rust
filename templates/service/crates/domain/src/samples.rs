@@ -48,15 +48,22 @@ impl Sample {
     }
 
     pub fn rename(&mut self, name: &str, expected_version: u32) -> Result<(), DomainError> {
-        if expected_version != self.version {
-            return Err(version_conflict());
-        }
+        self.assert_version(expected_version)?;
         let cleaned = name.trim();
         if cleaned.is_empty() {
             return Err(name_required());
         }
         self.name = cleaned.to_owned();
         self.version += 1;
+        Ok(())
+    }
+
+    /// The version a caller must have read to write this aggregate again. `If-Match` and
+    /// this check are the same rule seen from two sides.
+    pub fn assert_version(&self, expected_version: u32) -> Result<(), DomainError> {
+        if expected_version != self.version {
+            return Err(version_conflict());
+        }
         Ok(())
     }
 

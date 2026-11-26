@@ -15,6 +15,7 @@ use kit_security::{sign, Claims};
 use tower::ServiceExt;
 
 const SECRET: &[u8] = b"route-secret-route-secret-route-32!";
+const CURSOR_SECRET: &str = "route-cursor-secret-route-cursor-32!";
 const READ: &str = "samples:read";
 const WRITE: &str = "samples:write";
 
@@ -25,6 +26,7 @@ fn app(store: Arc<MemoryStore>) -> Router {
             secret: SECRET.to_vec(),
             audience: "api".into(),
         },
+        CURSOR_SECRET.to_owned(),
         Vec::new(),
         Ports {
             declared: vec!["billing".into()],
@@ -167,12 +169,15 @@ async fn create_then_replay_then_read() {
     let replay = post(&app, &writer, "k-1", r#"{"name":"  alpha  "}"#).await;
     assert_eq!(
         replay.status(),
-        StatusCode::OK,
-        "a replay answers 200, not 201"
+        StatusCode::CREATED,
+        "a replay replays the answer it stores, status included"
     );
     let replay = json_of(replay).await;
+    assert_eq!(
+        replay, created,
+        "the same bytes under the same key are the same body"
+    );
     assert_eq!(replay["id"], id);
-    assert_eq!(replay["replayed"], true);
     assert_eq!(store.events().len(), 1, "a replay must not publish twice");
 
     let read = get(&app, &format!("/template/samples/{id}"), Some(&writer)).await;
@@ -285,6 +290,7 @@ async fn a_declared_dependency_that_is_off_is_visible() {
             secret: SECRET.to_vec(),
             audience: "api".into(),
         },
+        CURSOR_SECRET.to_owned(),
         Vec::new(),
         Ports {
             declared: vec!["billing".into()],
@@ -299,4 +305,314 @@ async fn a_declared_dependency_that_is_off_is_visible() {
 fn permissions_come_from_the_catalog() {
     assert_eq!(Permission::SamplesWrite.as_str(), WRITE);
     assert_eq!(Permission::SamplesRead.as_str(), READ);
+}
+
+async fn patch(
+    app: &Router,
+    bearer: &str,
+    key: &str,
+    id: &str,
+    if_match: Option<&str>,
+    body: &str,
+) -> Response {
+    let mut builder = Request::builder()
+        .method("PATCH")
+        .uri(format!("/template/samples/{id}"))
+        .header(
+            AUTHORIZATION,
+            HeaderValue::from_str(&format!("Bearer {bearer}")).unwrap(),
+        )
+        .header("content-type", "application/json");
+    if !key.is_empty() {
+        builder = builder.header("idempotency-key", key);
+    }
+    if let Some(if_match) = if_match {
+        builder = builder.header("if-match", if_match);
+    }
+    app.clone()
+        .oneshot(builder.body(Body::from(body.to_owned())).unwrap())
+        .await
+        .unwrap()
+}
+
+async fn delete(
+    app: &Router,
+    bearer: &str,
+    key: &str,
+    id: &str,
+    if_match: Option<&str>,
+) -> Response {
+    let mut builder = Request::builder()
+        .method("DELETE")
+        .uri(format!("/template/samples/{id}"))
+        .header(
+            AUTHORIZATION,
+            HeaderValue::from_str(&format!("Bearer {bearer}")).unwrap(),
+        );
+    if !key.is_empty() {
+        builder = builder.header("idempotency-key", key);
+    }
+    if let Some(if_match) = if_match {
+        builder = builder.header("if-match", if_match);
+    }
+    app.clone()
+        .oneshot(builder.body(Body::empty()).unwrap())
+        .await
+        .unwrap()
+}
+
+async fn create_one(app: &Router, writer: &str, key: &str, name: &str) -> String {
+    let response = post(app, writer, key, &format!(r#"{{"name":"{name}"}}"#)).await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    json_of(response).await["id"]
+        .as_str()
+        .expect("an id")
+        .to_owned()
+}
+
+#[tokio::test]
+async fn a_created_resource_points_at_itself_and_carries_its_version() {
+    let app = app(Arc::default());
+    let writer = token(&[READ, WRITE], 300);
+    let response = post(&app, &writer, "k-1", r#"{"name":"alpha"}"#).await;
+    let location = response.headers()["location"].to_str().unwrap().to_owned();
+    let etag = response.headers()["etag"].to_str().unwrap().to_owned();
+    let id = json_of(response).await;
+    assert_eq!(
+        location,
+        format!("/template/samples/{}", id["id"].as_str().unwrap())
+    );
+    assert_eq!(etag, "\"1\"");
+}
+
+#[tokio::test]
+async fn a_read_answers_with_the_etag_a_write_needs() {
+    let app = app(Arc::default());
+    let writer = token(&[READ, WRITE], 300);
+    let id = create_one(&app, &writer, "k-1", "alpha").await;
+    let read = get(&app, &format!("/template/samples/{id}"), Some(&writer)).await;
+    assert_eq!(read.headers()["etag"], "\"1\"");
+}
+
+#[tokio::test]
+async fn the_collection_walks_every_page_and_then_stops() {
+    let app = app(Arc::default());
+    let writer = token(&[READ, WRITE], 300);
+    for index in 0..3 {
+        create_one(&app, &writer, &format!("k-{index}"), "same").await;
+    }
+
+    let first = get(&app, "/template/samples?limit=2", Some(&writer)).await;
+    assert_eq!(first.status(), StatusCode::OK);
+    let first = json_of(first).await;
+    assert_eq!(first["items"].as_array().unwrap().len(), 2);
+    let cursor = first["next_cursor"]
+        .as_str()
+        .expect("a next cursor")
+        .to_owned();
+
+    let second = get(
+        &app,
+        &format!("/template/samples?limit=2&cursor={cursor}"),
+        Some(&writer),
+    )
+    .await;
+    let second = json_of(second).await;
+    assert_eq!(second["items"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        second["next_cursor"],
+        serde_json::Value::Null,
+        "the last page hands back no cursor"
+    );
+}
+
+#[tokio::test]
+async fn a_forged_cursor_is_refused() {
+    let app = app(Arc::default());
+    let writer = token(&[READ, WRITE], 300);
+    let response = get(
+        &app,
+        "/template/samples?cursor=dGVzdC5leGFjdC5mb3JnZXJ5fDAwMDA",
+        Some(&writer),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        json_of(response).await["type"],
+        "urn:kit:error:cursor-invalid"
+    );
+}
+
+#[tokio::test]
+async fn a_page_size_outside_the_window_is_refused() {
+    let app = app(Arc::default());
+    let writer = token(&[READ], 300);
+    for limit in ["0", "101"] {
+        let response = get(
+            &app,
+            &format!("/template/samples?limit={limit}"),
+            Some(&writer),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            json_of(response).await["type"],
+            "urn:kit:error:limit-invalid"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_collection_needs_the_read_permission() {
+    let app = app(Arc::default());
+    let writer_only = token(&[WRITE], 300);
+    let response = get(&app, "/template/samples", Some(&writer_only)).await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn a_conditional_write_without_if_match_is_refused() {
+    let app = app(Arc::default());
+    let writer = token(&[READ, WRITE], 300);
+    let id = create_one(&app, &writer, "k-1", "alpha").await;
+    let response = patch(&app, &writer, "k-2", &id, None, r#"{"name":"beta"}"#).await;
+    assert_eq!(response.status(), StatusCode::PRECONDITION_REQUIRED);
+    assert_eq!(
+        json_of(response).await["type"],
+        "urn:kit:error:if-match-required"
+    );
+}
+
+#[tokio::test]
+async fn an_unreadable_if_match_is_refused() {
+    let app = app(Arc::default());
+    let writer = token(&[READ, WRITE], 300);
+    let id = create_one(&app, &writer, "k-1", "alpha").await;
+    let response = patch(
+        &app,
+        &writer,
+        "k-2",
+        &id,
+        Some("\"draft\""),
+        r#"{"name":"beta"}"#,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        json_of(response).await["type"],
+        "urn:kit:error:if-match-invalid"
+    );
+}
+
+#[tokio::test]
+async fn a_conditional_write_bumps_the_version_and_the_etag() {
+    let app = app(Arc::default());
+    let writer = token(&[READ, WRITE], 300);
+    let id = create_one(&app, &writer, "k-1", "alpha").await;
+    let response = patch(
+        &app,
+        &writer,
+        "k-2",
+        &id,
+        Some("\"1\""),
+        r#"{"name":"beta"}"#,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["etag"], "\"2\"");
+    let body = json_of(response).await;
+    assert_eq!(body["name"], "beta");
+    assert_eq!(body["version"], 2);
+}
+
+#[tokio::test]
+async fn a_stale_version_conflicts_and_changes_nothing() {
+    let store = Arc::default();
+    let app = app(Arc::clone(&store));
+    let writer = token(&[READ, WRITE], 300);
+    let id = create_one(&app, &writer, "k-1", "alpha").await;
+    let response = patch(
+        &app,
+        &writer,
+        "k-2",
+        &id,
+        Some("\"7\""),
+        r#"{"name":"beta"}"#,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+    assert_eq!(
+        json_of(response).await["type"],
+        "urn:kit:error:version-conflict"
+    );
+    let read = get(&app, &format!("/template/samples/{id}"), Some(&writer)).await;
+    assert_eq!(json_of(read).await["name"], "alpha");
+}
+
+#[tokio::test]
+async fn a_conditional_write_still_needs_an_idempotency_key() {
+    let app = app(Arc::default());
+    let writer = token(&[READ, WRITE], 300);
+    let id = create_one(&app, &writer, "k-1", "alpha").await;
+
+    let patched = patch(&app, &writer, "", &id, Some("\"1\""), r#"{"name":"beta"}"#).await;
+    assert_eq!(patched.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        json_of(patched).await["type"],
+        "urn:kit:error:idempotency-key-required"
+    );
+
+    let removed = delete(&app, &writer, "", &id, Some("\"1\"")).await;
+    assert_eq!(removed.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        json_of(removed).await["type"],
+        "urn:kit:error:idempotency-key-required"
+    );
+}
+
+#[tokio::test]
+async fn a_delete_answers_no_content_and_then_not_found() {
+    let app = app(Arc::default());
+    let writer = token(&[READ, WRITE], 300);
+    let id = create_one(&app, &writer, "k-1", "alpha").await;
+    let response = delete(&app, &writer, "k-2", &id, Some("\"1\"")).await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    assert!(bytes.is_empty(), "a 204 carries no representation");
+
+    let read = get(&app, &format!("/template/samples/{id}"), Some(&writer)).await;
+    assert_eq!(read.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_delete_of_a_row_somebody_moved_conflicts() {
+    let app = app(Arc::default());
+    let writer = token(&[READ, WRITE], 300);
+    let id = create_one(&app, &writer, "k-1", "alpha").await;
+    patch(
+        &app,
+        &writer,
+        "k-2",
+        &id,
+        Some("\"1\""),
+        r#"{"name":"beta"}"#,
+    )
+    .await;
+    let response = delete(&app, &writer, "k-3", &id, Some("\"1\"")).await;
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+    assert_eq!(
+        json_of(response).await["type"],
+        "urn:kit:error:version-conflict"
+    );
+}
+
+#[tokio::test]
+async fn a_delete_without_if_match_is_refused() {
+    let app = app(Arc::default());
+    let writer = token(&[READ, WRITE], 300);
+    let id = create_one(&app, &writer, "k-1", "alpha").await;
+    let response = delete(&app, &writer, "k-2", &id, None).await;
+    assert_eq!(response.status(), StatusCode::PRECONDITION_REQUIRED);
 }

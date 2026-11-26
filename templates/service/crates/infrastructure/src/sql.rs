@@ -4,8 +4,10 @@
 use application::{SampleStoreFactory, SampleUnitOfWork, StoredResponse};
 use async_trait::async_trait;
 use domain::{Sample, SampleCreated, SampleStatus};
-use kit_core::{dependency_unavailable, idempotency_key_reused, row_unreadable, DomainError};
-use sqlx::postgres::PgPool;
+use kit_core::{
+    dependency_unavailable, idempotency_key_reused, row_unreadable, version_conflict, DomainError,
+};
+use sqlx::postgres::{PgPool, PgRow};
 use sqlx::{PgTransaction, Row};
 
 /// The type this service publishes, exactly as `crates/kit-events/src/events.yaml` lists it.
@@ -62,15 +64,22 @@ impl SampleUnitOfWork for SqlUnitOfWork {
             .fetch_optional(&self.pool)
             .await
             .map_err(|_| dependency_unavailable())?;
-        let Some(row) = row else { return Ok(None) };
-        let status =
-            SampleStatus::parse(&row.get::<String, _>("status")).ok_or_else(row_unreadable)?;
-        Ok(Some(Sample {
-            id: row.get("id"),
-            name: row.get("name"),
-            status,
-            version: row.get::<i32, _>("version") as u32,
-        }))
+        row.as_ref().map(sample_of).transpose()
+    }
+
+    /// Keyset pagination: `id > after` on a UUIDv7 primary key, so the page is an index
+    /// seek and no row shifts under a client the way an OFFSET page would.
+    async fn list(&self, after_id: Option<&str>, limit: i64) -> Result<Vec<Sample>, DomainError> {
+        let rows = sqlx::query(
+            "SELECT id, name, status, version FROM samples \
+             WHERE ($1::text IS NULL OR id > $1) ORDER BY id LIMIT $2",
+        )
+        .bind(after_id)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|_| dependency_unavailable())?;
+        rows.iter().map(sample_of).collect()
     }
 
     /// Sample row, outbox row and idempotency key commit together: a consumer must never
@@ -91,7 +100,7 @@ impl SampleUnitOfWork for SqlUnitOfWork {
             .bind(&sample.id)
             .bind(&sample.name)
             .bind(sample.status.as_str())
-            .bind(i32::try_from(sample.version).unwrap_or(i32::MAX))
+            .bind(version_of(sample.version))
             .execute(&mut *tx)
             .await
             .map_err(|error| sql_failure(&error))?;
@@ -107,6 +116,56 @@ impl SampleUnitOfWork for SqlUnitOfWork {
         .map_err(|error| sql_failure(&error))?;
         tx.commit().await.map_err(|_| dependency_unavailable())
     }
+
+    /// The `version = $5` predicate is the whole point: two PATCHes that read the same row
+    /// cannot both write it. Zero rows affected means somebody else won the race.
+    async fn save(&mut self, sample: Sample, expected_version: u32) -> Result<(), DomainError> {
+        let result = sqlx::query(
+            "UPDATE samples SET name = $2, status = $3, version = $4 \
+             WHERE id = $1 AND version = $5",
+        )
+        .bind(&sample.id)
+        .bind(&sample.name)
+        .bind(sample.status.as_str())
+        .bind(version_of(sample.version))
+        .bind(version_of(expected_version))
+        .execute(&self.pool)
+        .await
+        .map_err(|_| dependency_unavailable())?;
+        if result.rows_affected() == 0 {
+            return Err(version_conflict());
+        }
+        Ok(())
+    }
+
+    async fn remove(&mut self, id: &str, expected_version: u32) -> Result<(), DomainError> {
+        let result = sqlx::query("DELETE FROM samples WHERE id = $1 AND version = $2")
+            .bind(id)
+            .bind(version_of(expected_version))
+            .execute(&self.pool)
+            .await
+            .map_err(|_| dependency_unavailable())?;
+        if result.rows_affected() == 0 {
+            return Err(version_conflict());
+        }
+        Ok(())
+    }
+}
+
+/// A stored row is an aggregate only if the adapter can read every column back. A status
+/// outside the enum is a schema drift, and saying so beats inventing a default.
+fn sample_of(row: &PgRow) -> Result<Sample, DomainError> {
+    let status = SampleStatus::parse(&row.get::<String, _>("status")).ok_or_else(row_unreadable)?;
+    Ok(Sample {
+        id: row.get("id"),
+        name: row.get("name"),
+        status,
+        version: row.get::<i32, _>("version") as u32,
+    })
+}
+
+fn version_of(value: u32) -> i32 {
+    i32::try_from(value).unwrap_or(i32::MAX)
 }
 
 async fn write_outbox(

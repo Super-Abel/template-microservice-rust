@@ -35,6 +35,7 @@ pub fn build(settings: &Settings) -> Result<Router, String> {
     let state = AppState::new(
         store_factory(&store),
         auth(settings),
+        settings.cursor_secret.clone(),
         readiness(&store, settings),
         ports(settings),
     );

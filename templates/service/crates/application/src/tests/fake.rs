@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 use domain::{Sample, SampleCreated};
-use kit_core::DomainError;
+use kit_core::{version_conflict, DomainError};
 
 use crate::ports::{SampleUnitOfWork, StoredResponse};
 
@@ -24,6 +24,20 @@ impl SampleUnitOfWork for FakeUnit {
         Ok(self.samples.get(id).cloned())
     }
 
+    /// Sorted by id and filtered with `>`, exactly like the adapters: a UUIDv7 orders itself
+    /// by creation, so one comparison is both the page and the ordering.
+    async fn list(&self, after_id: Option<&str>, limit: i64) -> Result<Vec<Sample>, DomainError> {
+        let mut rows: Vec<Sample> = self
+            .samples
+            .values()
+            .filter(|sample| after_id.is_none_or(|after| sample.id.as_str() > after))
+            .cloned()
+            .collect();
+        rows.sort_by(|left, right| left.id.cmp(&right.id));
+        rows.truncate(limit.max(0) as usize);
+        Ok(rows)
+    }
+
     async fn insert(
         &mut self,
         sample: Sample,
@@ -33,6 +47,30 @@ impl SampleUnitOfWork for FakeUnit {
         self.samples.insert(sample.id.clone(), sample);
         self.keys.insert(stored.key.clone(), stored);
         self.events.push(event);
+        Ok(())
+    }
+
+    async fn save(&mut self, sample: Sample, expected_version: u32) -> Result<(), DomainError> {
+        let seen = self
+            .samples
+            .get(&sample.id)
+            .is_some_and(|stored| stored.version == expected_version);
+        if !seen {
+            return Err(version_conflict());
+        }
+        self.samples.insert(sample.id.clone(), sample);
+        Ok(())
+    }
+
+    async fn remove(&mut self, id: &str, expected_version: u32) -> Result<(), DomainError> {
+        let seen = self
+            .samples
+            .get(id)
+            .is_some_and(|stored| stored.version == expected_version);
+        if !seen {
+            return Err(version_conflict());
+        }
+        self.samples.remove(id);
         Ok(())
     }
 }
