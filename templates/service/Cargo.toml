@@ -1,0 +1,42 @@
+[package]
+name = "svc-template"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Hexagonal service skeleton. Copy it with make new-service."
+
+[lib]
+name = "svc_template"
+path = "src/lib.rs"
+
+[[bin]]
+name = "svc-template"
+path = "src/main.rs"
+
+[[bin]]
+name = "svc-template-worker"
+path = "src/bin/worker.rs"
+
+[dependencies]
+api = { path = "crates/api", package = "svc-template-api" }
+application = { path = "crates/application", package = "svc-template-application" }
+infrastructure = { path = "crates/infrastructure", package = "svc-template-infrastructure" }
+axum.workspace = true
+kit-db.workspace = true
+kit-events.workspace = true
+kit-messaging.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+domain = { path = "crates/domain", package = "svc-template-domain" }
+kit-authz.workspace = true
+kit-core.workspace = true
+kit-security.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+tower.workspace = true

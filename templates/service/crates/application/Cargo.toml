@@ -1,0 +1,16 @@
+[package]
+name = "svc-template-application"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Use cases and the ports the outer layers implement."
+
+[dependencies]
+async-trait.workspace = true
+kit-authz.workspace = true
+kit-core.workspace = true
+domain = { path = "../domain", package = "svc-template-domain" }
+
+[dev-dependencies]
+tokio.workspace = true
