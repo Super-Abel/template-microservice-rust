@@ -4,10 +4,13 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Problem details shared by HTTP adapters."
+description = "Problem details and signed cursors shared by HTTP adapters."
 
 [dependencies]
+base64ct.workspace = true
+hmac.workspace = true
 serde.workspace = true
+sha2.workspace = true
 
 [lib]
 name = "kit_web"
