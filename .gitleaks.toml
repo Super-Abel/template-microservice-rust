@@ -1,0 +1,11 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Local development placeholders"
+regexTarget = "line"
+paths = ['''(?:^|[\\/])target[\\/]''']
+regexes = [
+    '''change-me''',
+    '''dev-token''',
+]

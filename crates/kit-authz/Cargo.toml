@@ -1,0 +1,11 @@
+[package]
+name = "kit-authz"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Permission catalog and reference role grants."
+
+[lib]
+name = "kit_authz"
+path = "src/lib.rs"

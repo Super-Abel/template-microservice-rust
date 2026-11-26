@@ -1,0 +1,5 @@
+published:
+  - app.sample.created.v1
+subscribed:
+  - service: api
+    types: []
