@@ -221,5 +221,11 @@ mod tests {
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
         assert_ne!(body_hash(b"abc"), body_hash(b"abd"));
+        // Layout belongs to the identity: two serialisations of the same object are two
+        // requests, so the second answers 409 instead of replaying the first.
+        assert_ne!(
+            body_hash(br#"{"name":"a"}"#),
+            body_hash(br#"{ "name" : "a" }"#)
+        );
     }
 }
