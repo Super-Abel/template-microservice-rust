@@ -1311,7 +1311,10 @@ version = "0.1.0"
 name = "kit-web"
 version = "0.1.0"
 dependencies = [
+ "base64ct",
+ "hmac",
  "serde",
+ "sha2",
 ]
 
 [[package]]
