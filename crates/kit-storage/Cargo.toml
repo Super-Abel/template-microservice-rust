@@ -1,0 +1,11 @@
+[package]
+name = "kit-storage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Object storage port and its in-memory adapter."
+
+[lib]
+name = "kit_storage"
+path = "src/lib.rs"

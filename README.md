@@ -1,0 +1,35 @@
+# Backend template Rust
+
+Même forme que le template Python : un workspace, une bibliothèque partagée, un service hexagonal d'exemple, et une commande pour en copier un autre.
+
+Les bibliothèques partagées sont `kit-core`, `kit-db` (unité de travail, inbox, idempotence, SQL de migration), `kit-messaging` (outbox et relay), `kit-security` (JWT HS256), `kit-authz` (permissions), `kit-events` (catalogue), `kit-observability`, `kit-storage`, `kit-testing` et `kit-web`.
+
+## Architecture
+
+Le service d'exemple est éclaté en un crate par couche, et c'est Cargo qui tient le sens des dépendances :
+
+| Crate | Paquet | Ce qu'il voit |
+|---|---|---|
+| `templates/service/crates/domain` | `svc-template-domain` | `kit-core` seulement |
+| `templates/service/crates/application` | `svc-template-application` | `domain` |
+| `templates/service/crates/infrastructure` | `svc-template-infrastructure` | `domain`, `application` |
+| `templates/service/crates/api` | `svc-template-api` | `domain`, `application` |
+| `templates/service` | `svc-template` (bins `svc-template`, `svc-template-worker`) | les quatre : la couture de composition |
+
+Les clés de dépendance gardent le nom de la couche (`domain = { path = "../domain", package = "svc-template-domain" }`), donc le code se lit `use domain::Sample;` même quand deux services coexistent dans le workspace. `templates/service/tests/layering.rs` refuse un `Cargo.toml` qui accorderait plus.
+
+`templates/service/migrations` contient le SQL. `svc-template-worker` confirme les événements de l'outbox. `make up` lance le coffre, Postgres, RabbitMQ, Redis, l'API, le worker et la passerelle. `.pre-commit-config.yaml` et `.gitleaks.toml` couvrent les hooks et le scan de secrets.
+
+## Démarrer
+
+```bash
+cargo test --workspace
+cargo run -p svc-template
+make new-service NAME=billing
+```
+
+`make up` lance Postgres, l'API et la passerelle sur http://127.0.0.1:8080 (`/api/template/samples`). L'exemple stocke les échantillons en mémoire. Postgres est là pour le prochain adaptateur SQL.
+
+## Nouveau service
+
+`make new-service NAME=billing` copie `templates/service` vers `services/billing`, renomme les cinq paquets (`billing`, `billing-domain`, `billing-application`, `billing-infrastructure`, `billing-api`), ajoute `COPY services/billing` au `Dockerfile` et déclare `services/billing` dans `members` du `Cargo.toml` racine. Le nom doit être en minuscules, chiffres et tirets.

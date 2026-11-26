@@ -1,0 +1,14 @@
+[package]
+name = "kit-observability"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Health report shared by every service."
+
+[dependencies]
+serde.workspace = true
+
+[lib]
+name = "kit_observability"
+path = "src/lib.rs"

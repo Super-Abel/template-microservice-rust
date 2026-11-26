@@ -1,0 +1,15 @@
+[package]
+name = "kit-events"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Published event catalog. A subscribed type must be published."
+
+[dependencies]
+serde.workspace = true
+serde_yaml.workspace = true
+
+[lib]
+name = "kit_events"
+path = "src/lib.rs"

@@ -1,0 +1,16 @@
+[package]
+name = "kit-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Domain errors and identifiers shared by every service."
+
+[dependencies]
+sha2.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+
+[lib]
+name = "kit_core"
+path = "src/lib.rs"

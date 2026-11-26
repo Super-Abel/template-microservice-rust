@@ -1,0 +1,19 @@
+[package]
+name = "kit-security"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "HS256 user tokens. The only crate that signs or verifies them."
+
+[dependencies]
+base64ct.workspace = true
+hmac.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+
+[lib]
+name = "kit_security"
+path = "src/lib.rs"
