@@ -58,6 +58,20 @@ démarrage. Les sondes arrivent en closures : `api` ne nomme aucun driver.
 6. Câbler l'adaptateur dans `src/composition.rs`, déclarer la dépendance dans `manifest.rs`
    et `config.yaml`, et écrire le test HTTP du parcours dans `tests/`.
 
+## Le cycle REST de `Sample`
+
+| Verbe | Répond | Notes |
+|---|---|---|
+| `POST /template/samples` | 201 + `Location` + `ETag` | `Idempotency-Key` obligatoire, le rejeu rend la réponse stockée |
+| `GET /template/samples` | 200 + page + `next_cursor` | keyset sur l'UUIDv7, curseur signé HMAC, `limit` hors 1..100 → 400 |
+| `GET /template/samples/{id}` | 200 + `ETag` | l'`ETag` est la version de l'agrégat |
+| `PATCH /template/samples/{id}` | 200 + nouvel `ETag` | `If-Match` obligatoire : absent 428, illisible 400, périmé 409 |
+| `DELETE /template/samples/{id}` | 204 sans corps | `If-Match` obligatoire, la ligne part seulement si elle porte encore cette version |
+
+La version est contrôlée deux fois : l'agrégat refuse un appelant périmé avant d'écrire, et
+le prédicat `WHERE version = …` ferme la fenêtre entre cette lecture et l'écriture. Les
+octets du curseur sont les mêmes que ceux du squelette Python — `kit_web` le prouve.
+
 ## Gardes
 
 | Fichier | Ce qu'il empêche |
