@@ -2,10 +2,14 @@
 useDefault = true
 
 [allowlist]
-description = "Local development placeholders"
+description = "Local placeholders"
 regexTarget = "line"
-paths = ['''(?:^|[\\/])target[\\/]''']
+paths = [
+    '''(?:^|[\\/])target[\\/]''',
+]
 regexes = [
     '''change-me''',
     '''dev-token''',
+    # The value this repository ships; `settings.rs` refuses it outside development.
+    '''template-cursor-secret-32-bytes!''',
 ]

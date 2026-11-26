@@ -35,10 +35,15 @@ new-service: ## Copy the skeleton: make new-service NAME=billing
 	python scripts/new_service.py $(NAME)
 
 hooks: ## Install git hooks: gitleaks, cargo test, commit message
-	pre-commit install --install-hooks
+	@command -v pre-commit >/dev/null 2>&1 || uv tool install pre-commit
+	@command -v pre-commit >/dev/null 2>&1 \
+		&& pre-commit install --install-hooks \
+		|| "$$HOME/.local/bin/pre-commit" install --install-hooks
 
-secrets: ## Secret scan. Requires the gitleaks binary.
-	@if command -v gitleaks >/dev/null 2>&1; then gitleaks detect --source . --no-git --config .gitleaks.toml; else echo "gitleaks is not installed"; exit 1; fi
+secrets: ## Secret scan over the whole tree, same rules as the hook
+	@command -v pre-commit >/dev/null 2>&1 \
+		&& pre-commit run gitleaks --all-files \
+		|| "$$HOME/.local/bin/pre-commit" run gitleaks --all-files
 
 up: ## Start Postgres, the API and the gateway
 	docker compose -f deploy/compose/compose.yml up --build
