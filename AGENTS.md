@@ -26,6 +26,9 @@ The nearest `AGENTS.md` wins. This file applies to the whole workspace.
 20. `src/manifest.rs` and `config.yaml` state the same code and dependencies. `tests/manifest.rs` refuses the drift and refuses a dependency declared both hard and soft.
 21. `kit-db` owns `inbox`, `idempotency_key` and `outbox`. A service migration creates its own tables only, and `tests/migrations.rs` refuses the copy.
 22. An unsafe route requires `Idempotency-Key`, and the stored hash is SHA-256 of the raw request bytes taken before parsing.
+23. A write to an existing resource requires `If-Match` and the `ETag` is the aggregate version: absent answers 428, unreadable 400, stale 409. A create answers 201 with `Location` and `ETag`, a delete 204 with no body.
+24. The version is checked twice — the aggregate rejects a stale caller, the `WHERE version = …` predicate closes the window before that write is committed.
+25. A page size outside the served window is refused with 400, not clamped. So is a cursor whose HMAC does not verify. The cursor bytes are shared with the Python template and pinned by a test.
 
 ## Commands
 
@@ -65,6 +68,7 @@ Read these before changing a layer, a port or the relay.
 - `docs/adr-0001-crate-per-layer.md` — four crates and one seam, and the three mechanisms that hold the direction.
 - `docs/adr-0002-outbox-relay-and-idempotency.md` — the claim, the awaited confirmation, the body hash.
 - `docs/adr-0003-boot-gate.md` — what a refusal says, and where a variable may be read.
+- `docs/adr-0004-the-rest-cycle.md` — the ETag as version, the two guards, the signed keyset cursor.
 
 ## Platform pitfalls
 
