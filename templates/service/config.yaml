@@ -1,0 +1,6 @@
+# What the platform needs to know about this service. `src/manifest.rs` states the same
+# facts for the code, and `tests/manifest.rs` fails the build if the two ever disagree.
+service: svc-template
+code: template
+hard_deps: []
+soft_deps: []
