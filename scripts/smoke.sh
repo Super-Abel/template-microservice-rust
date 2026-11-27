@@ -259,8 +259,26 @@ echo "== the console and the shape bounds"
 check "GET /graphql serves the console" 200 "$(call GET /graphql '' '' '')"
 contains "  pinned, hash-checked assets" 'integrity="sha384-' "$BODY"
 contains "  not the library page" "graphiql@3.8.3" "$BODY"
-check "a body that is not JSON is a problem" "urn:kit:error:body-invalid" \
-    "$(call POST /graphql "$WRITER" '' '{oops' >/dev/null; field type)"
+# Same three refusals, over a socket, on both templates: an extractor is wired at boot, so a
+# test that builds the router by hand could pass while the process nobody starts refused nothing.
+check "a body that is not JSON is the kit urn on the document door" 400 \
+    "$(call POST /graphql "$WRITER" '' '{oops')"
+contains "  as a problem document" "application/problem+json" "$HEADERS"
+contains "  carrying the urn REST already sent" "urn:kit:error:body-invalid" "$BODY"
+check "a JSON scalar is not a document either" 400 "$(call POST /graphql "$WRITER" '' '42')"
+check "  and the answer is the same refusal" "urn:kit:error:body-invalid" "$(field type)"
+
+BIG="$(mktemp)"
+printf '{"query":"__typename","variables":{"pad":"' >"$BIG"
+head -c 3000000 /dev/zero | tr '\0' 'x' >>"$BIG"
+printf '"}}' >>"$BIG"
+check "three megabytes are refused, not buffered" 413 \
+    "$(call POST /graphql "$WRITER" '' '' -H 'Content-Type: application/json' \
+        --data-binary "@$BIG")"
+check "  with the same problem document" "urn:kit:error:body-too-large" "$(field type)"
+check "  and axum's plain text is gone" "no" \
+    "$(grep -qi 'text/plain' "$HEADERS" && echo yes || echo no)"
+rm -f "$BIG"
 
 stop
 echo

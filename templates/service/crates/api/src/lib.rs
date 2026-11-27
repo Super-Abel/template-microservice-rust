@@ -4,6 +4,7 @@
 //! row. It never opens a transaction and never imports the infrastructure crate.
 
 mod auth;
+mod body;
 mod contract;
 mod graphql;
 mod ide;
@@ -12,6 +13,7 @@ mod routes;
 mod state;
 
 pub use auth::Caller;
+pub use body::MAX_BODY_BYTES;
 pub use graphql::Graph;
 pub use problems::failure;
 pub use routes::router;
