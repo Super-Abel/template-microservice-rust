@@ -116,7 +116,9 @@ header_value() { # header_value <name>
 }
 
 win_pid() {
-    ps -W 2>/dev/null | awk -v p="$PID" '$1 == p { print $3; exit }'
+    # `ps -W` spells the columns PID PPID PGID WINPID — the third one is the process *group*, and
+    # taskkill answers "SUCCESS" to nothing at all. Only the fourth is a pid Windows can stop.
+    ps -W 2>/dev/null | awk -v p="$PID" '$1 == p { print $4; exit }'
 }
 
 stop() {
@@ -128,7 +130,6 @@ stop() {
             local wpid
             wpid="$(win_pid)"
             [ -n "$wpid" ] && taskkill //F //PID "$wpid" >/dev/null 2>&1
-            taskkill //F //IM "$(basename "$BIN")" >/dev/null 2>&1
             ;;
         *) kill "$PID" 2>/dev/null ;;
     esac
@@ -138,8 +139,11 @@ stop() {
         curl -s -o /dev/null --max-time 1 "$BASE/health" || return 0
         sleep 0.1
     done
-    echo "  FAIL the service still answers on $PORT after five seconds"
-    FAIL=$((FAIL + 1))
+    # Fatal, not counted: every boot after this one would certify the process still holding the
+    # port, so a green line below this point would be a lie about a binary nobody started.
+    echo "  FAIL the service still answers on $PORT — stopping here, the next boot would test it"
+    rm -f "$HEADERS" "$BODY" "$LOG"
+    exit 1
 }
 
 start() { # start <KEY=VAL ...> — the base set is applied first, so an argument overrides it
