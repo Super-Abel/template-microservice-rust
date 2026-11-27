@@ -49,3 +49,5 @@ make new-service NAME=billing
 | `make up` / `make down` | Coffre, Postgres, RabbitMQ, Redis, API, worker et passerelle |
 
 `make test` appelle le routeur en process : il ne voit ni un binaire qui refuse de démarrer, ni une variable d'environnement que personne ne lit, ni une en-tête de réponse qu'un client reçoit vraiment. `scripts/smoke.sh` comble ce trou. Il construit, lance `svc-template.exe` sur 18099, fabrique son propre HS256 avec openssl, et promène le cycle complet d'une ligne — écrite en REST, lue en GraphQL, reprise au cursor près — avant de redémarrer le process trois fois pour prouver que `KIT_GRAPHQL_MAX_DEPTH`, `KIT_GRAPHQL_MAX_COMPLEXITY` et le secret de gabarit sont lus par le binaire, et non par le test. `deploy/compose/nginx.conf` est validé par `nginx -t` quand Docker est présent.
+
+Deux écarts avec le squelette Python y sont enregistrés plutôt que gommés : la vivance s'appelle `/health` ici et `/health/live` là-bas, et un corps qui n'est pas du JSON devient l'affaire de la bibliothèque (`text/plain`, 400) sur le `/graphql` Python, quand Rust répond l'urn des deux côtés.
