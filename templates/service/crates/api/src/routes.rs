@@ -26,7 +26,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         // The only open routes, and they say so: a load balancer must read them without a
         // token. Everything else resolves a caller first.
-        .route("/health", get(health))
+        .route("/health/live", get(live))
         .route("/health/ready", get(ready))
         .route("/health/ports", get(ports))
         .route("/template/samples", post(create).get(list))
@@ -40,7 +40,7 @@ pub fn router(state: AppState) -> Router {
         .with_state(state)
 }
 
-async fn health() -> StatusCode {
+async fn live() -> StatusCode {
     StatusCode::OK
 }
 
