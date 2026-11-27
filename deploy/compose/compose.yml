@@ -55,6 +55,11 @@ services:
       KIT_DEV_JWT_SECRET: local-development-secret-32-bytes!
       KIT_CURSOR_SECRET: local-cursor-secret-32-bytes-long!
       KIT_SERVICES_ACTIFS: api
+      # The two bounds a document cannot move. They are the values the process already falls
+      # back to; listing them here is so an operator changes a number and restarts rather than
+      # rebuilds an image.
+      KIT_GRAPHQL_MAX_DEPTH: "5"
+      KIT_GRAPHQL_MAX_COMPLEXITY: "200"
     depends_on:
       postgres:
         condition: service_healthy

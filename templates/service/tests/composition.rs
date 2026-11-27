@@ -13,6 +13,8 @@ fn settings() -> Settings {
         jwt_audience: "api".into(),
         dev_jwt_secret: "unit-secret-unit-secret-unit-32b!".into(),
         cursor_secret: TEMPLATE_CURSOR_SECRET.into(),
+        graphql_max_depth: 5,
+        graphql_max_complexity: 200,
         services_actifs: vec!["api".into()],
         host: "127.0.0.1".into(),
         port: 8_080,
