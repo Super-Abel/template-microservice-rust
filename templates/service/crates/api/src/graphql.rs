@@ -12,7 +12,6 @@ use application::{
 use async_graphql::{
     Context, EmptySubscription, Error, ErrorExtensions, Object, Response, SimpleObject, ID,
 };
-use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::{Html, IntoResponse};
@@ -21,6 +20,7 @@ use domain::Sample;
 use kit_core::{body_hash, body_invalid, idempotency_key_required, not_found, DomainError};
 
 use crate::auth::authenticate;
+use crate::body::RawBody;
 use crate::contract::{cursor_after, page_limit, DEFAULT_LIMIT};
 use crate::problems::{failure, header};
 use crate::state::AppState;
@@ -251,7 +251,7 @@ impl Mutation {
 pub async fn execute(
     State(state): State<AppState>,
     headers: HeaderMap,
-    raw: Bytes,
+    RawBody(raw): RawBody,
 ) -> axum::response::Response {
     let actor = match authenticate(&state, &headers) {
         Ok(actor) => actor,

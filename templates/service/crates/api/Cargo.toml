@@ -9,6 +9,7 @@ description = "HTTP surface of the example service: routes, bodies, status mappi
 [dependencies]
 async-graphql.workspace = true
 axum.workspace = true
+http-body-util.workspace = true
 kit-core.workspace = true
 kit-observability.workspace = true
 kit-security.workspace = true

@@ -4,9 +4,12 @@
 
 use std::sync::Arc;
 
-use api::{router, AppState, Auth, Graph, Ports};
+use api::{router, AppState, Auth, Graph, Ports, MAX_BODY_BYTES};
 use axum::body::Body;
-use axum::http::{header::AUTHORIZATION, HeaderValue, Request, StatusCode};
+use axum::http::{
+    header::{AUTHORIZATION, CONTENT_TYPE},
+    HeaderValue, Request, StatusCode,
+};
 use axum::response::Response;
 use axum::Router;
 use infrastructure::memory::{MemoryFactory, MemoryStore};
@@ -232,6 +235,38 @@ async fn a_malformed_body_is_a_problem_document() {
         json_of(response).await["type"],
         "urn:kit:error:body-invalid"
     );
+}
+
+/// Over the cap by one byte: the boundary is the contract, and a body that fits must still
+/// reach the parser.
+#[tokio::test]
+async fn an_oversized_body_is_refused_with_a_problem_document() {
+    let writer = token(&[WRITE], 300);
+    let response = post(&app(Arc::default()), &writer, "k-1", &huge_body(1)).await;
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(
+        response.headers()[CONTENT_TYPE],
+        "application/problem+json",
+        "axum answers its own length limit in plain text; the urn is what a client reads"
+    );
+    assert_eq!(
+        json_of(response).await["type"],
+        "urn:kit:error:body-too-large"
+    );
+
+    let fits = post(&app(Arc::default()), &writer, "k-2", &huge_body(-1)).await;
+    assert_eq!(
+        fits.status(),
+        StatusCode::CREATED,
+        "the cap is the cap, not a size that is merely large"
+    );
+}
+
+/// A name padded to push the whole envelope `delta` bytes past the cap.
+fn huge_body(delta: isize) -> String {
+    let envelope = r#"{"name":""}"#.len();
+    let name = (MAX_BODY_BYTES as isize + delta - envelope as isize).max(0) as usize;
+    format!(r#"{{"name":"{}"}}"#, "x".repeat(name))
 }
 
 #[tokio::test]
@@ -871,6 +906,23 @@ async fn a_document_that_is_not_json_is_a_problem_document() {
         json_of(response).await["type"],
         "urn:kit:error:body-invalid",
         "the same slug a malformed REST body gets"
+    );
+}
+
+#[tokio::test]
+async fn an_oversized_document_is_refused_the_same_way_as_a_rest_body() {
+    let app = app(Arc::default());
+    let writer = token(&[READ], 300);
+    let padded = format!(
+        r#"{{"query":"query {{ samples(limit: 1) {{ totalCount {{ id }} }} }}","variables":{{"pad":"{}"}}}}"#,
+        "x".repeat(MAX_BODY_BYTES)
+    );
+    let over = gql_raw(&app, &writer, "", &padded).await;
+    assert_eq!(over.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(
+        json_of(over).await["type"],
+        "urn:kit:error:body-too-large",
+        "one size and one document for both doors, as the REST route refuses it"
     );
 }
 

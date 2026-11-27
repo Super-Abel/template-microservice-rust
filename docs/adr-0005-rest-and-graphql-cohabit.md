@@ -118,7 +118,10 @@ arrives with its loader. Subscriptions would need the WebSocket machinery this c
   walks a cursor minted by either door through the other. Drift fails a test, not a review.
 - A GraphQL response is `200` even when a field refused, so a client reads
   `errors[].extensions.code`, never the status, for a domain refusal. Status stays meaningful for
-  the transport half: 401 for a token, 400 for a body that is not JSON.
+  the transport half: 401 for a token, 400 for a body that is not JSON. `api/src/body.rs` owns
+  that reading — a 2 Mio cap and `body-too-large` for anything past it, as a problem document,
+  where `Bytes` left axum answer plain text. The Python skeleton refuses the same two bodies the
+  same way.
 - A GraphQL client cannot read a header, so it gets `version` as a field and passes it back as
   `ifMatch`. The REST cycle keeps `Location`, `ETag` and 204. `status: String` rather than an
   enum: REST says `"draft"` for the same row and an enum would publish `DRAFT`.

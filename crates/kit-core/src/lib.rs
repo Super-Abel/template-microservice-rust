@@ -113,6 +113,16 @@ pub fn body_invalid() -> DomainError {
     }
 }
 
+/// Refused while reading, not after: the cap exists so an oversized body is never buffered, and
+/// a detail that quotes the limit would have to be built at the refusal site.
+pub fn body_too_large() -> DomainError {
+    DomainError {
+        status: 413,
+        code: "body-too-large",
+        detail: "Corps de requete trop volumineux.",
+    }
+}
+
 /// SHA-256 of the raw request body, hex. An idempotency comparison must be over the bytes
 /// the client sent, not over a field the transport already normalised.
 pub fn body_hash(raw: &[u8]) -> String {

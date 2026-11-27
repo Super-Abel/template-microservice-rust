@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 
 use application::{create_sample, delete_sample, get_sample, list_samples, update_sample};
-use axum::body::Bytes;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
 use axum::http::header::{HeaderValue, ETAG, LOCATION};
@@ -17,6 +16,7 @@ use kit_core::{
 use serde::{Deserialize, Serialize};
 
 use crate::auth::Caller;
+use crate::body::RawBody;
 use crate::contract::{cursor_after, page_limit, DEFAULT_LIMIT};
 use crate::graphql;
 use crate::problems::{failure, header};
@@ -150,7 +150,7 @@ async fn create(
     State(state): State<AppState>,
     caller: Caller,
     headers: HeaderMap,
-    raw: Bytes,
+    RawBody(raw): RawBody,
 ) -> Response {
     let Some(key) = idempotency_key(&headers).ok() else {
         return failure(&idempotency_key_required());
@@ -228,7 +228,7 @@ async fn update(
     caller: Caller,
     Path(id): Path<String>,
     headers: HeaderMap,
-    raw: Bytes,
+    RawBody(raw): RawBody,
 ) -> Response {
     if let Err(error) = idempotency_key(&headers) {
         return failure(&error);

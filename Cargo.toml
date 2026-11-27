@@ -27,6 +27,9 @@ axum = "0.8"
 # `custom-error-conversion` is the guard: without it async-graphql implements
 # `From<T: Display> for Error`, so any error could reach a client with a message nobody vetted.
 async-graphql = { version = "7.2.1", default-features = false, features = ["custom-error-conversion"] }
+# Already in the tree behind axum and hyper, and now named: `api/src/body.rs` counts the frames
+# itself so an oversized body is refused with a problem document instead of plain text.
+http-body-util = "0.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
