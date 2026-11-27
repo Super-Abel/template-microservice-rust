@@ -15,6 +15,10 @@ const FORBIDDEN_IN_DOMAIN: [&str; 4] = ["axum", "serde", "sqlx", "tokio"];
 /// `sqlx` in the api crate would be invisible to it: a driver is not a layer.
 const DRIVERS: [&str; 4] = ["sqlx", "lapin", "redis", "object_store"];
 
+/// Frameworks that speak a wire to a client. A driving adapter may import one; the instant a rule
+/// needs a `Router` or a `Schema`, it has left the use case it claims to call.
+const TRANSPORTS: [&str; 2] = ["axum", "async-graphql"];
+
 fn production_dependencies(crate_dir: &str) -> BTreeSet<String> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("crates")
@@ -31,7 +35,13 @@ fn production_dependencies(crate_dir: &str) -> BTreeSet<String> {
         }
         if inside {
             if let Some((key, _)) = line.split_once('=') {
-                names.insert(key.trim().to_owned());
+                // `axum.workspace = true` names the dependency `axum.workspace`. A crate name
+                // never holds a dot, so the first segment is the dependency — and matching the
+                // whole key is how a guard ends up asserting that no line reads `sqlx = …`.
+                let name = key.trim().split('.').next().unwrap_or_default();
+                if !name.is_empty() {
+                    names.insert(name.to_owned());
+                }
             }
         }
     }
@@ -61,6 +71,29 @@ fn only_the_adapter_crate_imports_a_driver() {
         for driver in DRIVERS {
             assert!(!deps.contains(driver), "{layer} depends on {driver}");
         }
+    }
+}
+
+#[test]
+fn only_a_transport_crate_imports_a_transport() {
+    for layer in ["domain", "application", "infrastructure"] {
+        let deps = production_dependencies(layer);
+        for transport in TRANSPORTS {
+            assert!(
+                !deps.contains(transport),
+                "{layer} depends on {transport}: a rule is being written beside a wire protocol"
+            );
+        }
+    }
+}
+
+#[test]
+fn both_doors_are_mounted_by_the_same_crate() {
+    // REST and GraphQL read one `contract.rs` and one `auth.rs`. Two crates is how a page window
+    // and a token rule drift apart without anybody editing twice.
+    let deps = production_dependencies("api");
+    for transport in TRANSPORTS {
+        assert!(deps.contains(transport), "api no longer serves {transport}");
     }
 }
 

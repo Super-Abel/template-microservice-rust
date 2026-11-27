@@ -11,17 +11,16 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use domain::Sample;
 use kit_core::{
-    body_hash, body_invalid, cursor_invalid, idempotency_key_required, if_match_invalid,
-    if_match_required, limit_invalid, DomainError,
+    body_hash, body_invalid, idempotency_key_required, if_match_invalid, if_match_required,
+    limit_invalid, DomainError,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::auth::Caller;
+use crate::contract::{cursor_after, page_limit, DEFAULT_LIMIT};
+use crate::graphql;
 use crate::problems::{failure, header};
 use crate::state::AppState;
-
-const DEFAULT_LIMIT: i64 = 20;
-const MAX_LIMIT: i64 = 100;
 
 pub fn router(state: AppState) -> Router {
     Router::new()
@@ -35,6 +34,9 @@ pub fn router(state: AppState) -> Router {
             "/template/samples/{id}",
             get(read).patch(update).delete(remove),
         )
+        // The second door over the same use cases. A document arrives by POST only; the GET
+        // answer is the development console or nothing.
+        .route("/graphql", get(graphql::ide).post(graphql::execute))
         .with_state(state)
 }
 
@@ -187,16 +189,14 @@ async fn list(
         Ok(query) => query.0,
         Err(_) => return failure(&limit_invalid()),
     };
-    let limit = page.limit.unwrap_or(DEFAULT_LIMIT);
-    if !(1..=MAX_LIMIT).contains(&limit) {
-        return failure(&limit_invalid());
-    }
-    let after = match page.cursor.as_deref() {
-        Some(cursor) => match kit_web::decode_cursor(&state.cursor_secret, cursor) {
-            Some(value) => Some(value),
-            None => return failure(&cursor_invalid()),
-        },
-        None => None,
+    let limit = page_limit(page.limit.unwrap_or(DEFAULT_LIMIT));
+    let after = cursor_after(page.cursor.as_deref(), &state.cursor_secret);
+    let (limit, after) = match (limit, after) {
+        (Ok(limit), Ok(after)) => (limit, after),
+        // A page outside the window is refused before a cursor is even read, so an unreadable query
+        // string and an oversized page answer with the one slug `limit-invalid`.
+        (Err(_), _) => return failure(&limit_invalid()),
+        (_, Err(error)) => return failure(&error),
     };
     let store = state.store.open();
     match list_samples(&*store, &caller.0, after.as_deref(), limit).await {

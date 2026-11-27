@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use api::{AppState, Auth, Check, Ports};
+use api::{AppState, Auth, Check, Graph, Ports};
 use application::{OutboxStore, Publisher, SampleStoreFactory};
 use axum::Router;
 use infrastructure::memory::{MemoryFactory, MemoryStore};
@@ -38,8 +38,19 @@ pub fn build(settings: &Settings) -> Result<Router, String> {
         settings.cursor_secret.clone(),
         readiness(&store, settings),
         ports(settings),
+        graph(settings),
     );
     Ok(api::router(state))
+}
+
+/// The document door is compiled once, at boot, from two bounds the operator set and one flag that
+/// says whether a console may be served. A query cannot move any of them.
+fn graph(settings: &Settings) -> Graph {
+    Graph::new(
+        settings.graphql_max_depth,
+        settings.graphql_max_complexity,
+        settings.is_development(),
+    )
 }
 
 /// A hard dependency missing from `KIT_SERVICES_ACTIFS` stops the boot. A service that

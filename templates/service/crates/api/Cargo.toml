@@ -7,6 +7,7 @@ rust-version.workspace = true
 description = "HTTP surface of the example service: routes, bodies, status mapping."
 
 [dependencies]
+async-graphql.workspace = true
 axum.workspace = true
 kit-core.workspace = true
 kit-observability.workspace = true

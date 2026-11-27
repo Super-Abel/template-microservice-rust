@@ -4,6 +4,8 @@ use std::sync::Arc;
 
 use application::SampleStoreFactory;
 
+use crate::graphql::Graph;
+
 /// One readiness probe. The composition builds these closures because it owns the drivers;
 /// a handler only awaits them, which is how the transport crate stays driver-free.
 pub type Check = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = bool> + Send>> + Send + Sync>;
@@ -33,6 +35,9 @@ pub struct AppState {
     pub cursor_secret: String,
     pub readiness: Arc<Vec<Check>>,
     pub ports: Arc<Ports>,
+    /// The compiled document schema and the bounds a document cannot move. Shared, not cloned
+    /// per request: a schema is a registry of every type in the API.
+    pub graph: Arc<Graph>,
 }
 
 impl AppState {
@@ -42,6 +47,7 @@ impl AppState {
         cursor_secret: String,
         readiness: Vec<Check>,
         ports: Ports,
+        graph: Graph,
     ) -> Self {
         Self {
             store,
@@ -49,6 +55,7 @@ impl AppState {
             cursor_secret,
             readiness: Arc::new(readiness),
             ports: Arc::new(ports),
+            graph: Arc::new(graph),
         }
     }
 }
@@ -61,6 +68,7 @@ impl Clone for AppState {
             cursor_secret: self.cursor_secret.clone(),
             readiness: Arc::clone(&self.readiness),
             ports: Arc::clone(&self.ports),
+            graph: Arc::clone(&self.graph),
         }
     }
 }

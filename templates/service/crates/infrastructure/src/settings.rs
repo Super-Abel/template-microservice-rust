@@ -19,6 +19,16 @@ pub struct Settings {
     /// Development only. Staging and production verify against the issuer's keys.
     pub dev_jwt_secret: String,
     pub cursor_secret: String,
+    /// Query-shape bounds a document cannot move. Depth counts nested fields, so the deepest page
+    /// this API serves — `samples { items { id } }` — is 3, and 5 leaves a screen two joins wide
+    /// while a walk still runs into it.
+    pub graphql_max_depth: usize,
+    /// async-graphql ships no alias limiter, so complexity is what an aliased fan-out runs into: a
+    /// field costs 1 plus the fields it selects, so one read of a page is 3 and the same page
+    /// aliased six times is 8. What it does not charge is the rows a page returns — `MAX_LIMIT`
+    /// bounds those. 200 is slack for this schema and becomes the real bound once a service has
+    /// relations to walk.
+    pub graphql_max_complexity: usize,
     /// Frozen at boot: a hard dependency missing from this list stops the process.
     pub services_actifs: Vec<String>,
     pub host: String,
@@ -36,6 +46,8 @@ impl Settings {
             jwt_audience: string("KIT_JWT_AUDIENCE", "api"),
             dev_jwt_secret: string("KIT_DEV_JWT_SECRET", ""),
             cursor_secret: string("KIT_CURSOR_SECRET", TEMPLATE_CURSOR_SECRET),
+            graphql_max_depth: number("KIT_GRAPHQL_MAX_DEPTH", 5),
+            graphql_max_complexity: number("KIT_GRAPHQL_MAX_COMPLEXITY", 200),
             services_actifs: active_services(&string("KIT_SERVICES_ACTIFS", "api")),
             host: string("KIT_HOST", "127.0.0.1"),
             port: string("KIT_PORT", "8080").parse().unwrap_or(8_080),
@@ -88,6 +100,15 @@ fn string(key: &str, default: &str) -> String {
     match env::var(key) {
         Ok(value) if !value.trim().is_empty() => value,
         _ => default.to_owned(),
+    }
+}
+
+/// A number the same way `KIT_PORT` is read: blank or unreadable falls back to the shipped value,
+/// so a typo in a compose file cannot take the service down.
+fn number(key: &str, default: usize) -> usize {
+    match env::var(key) {
+        Ok(value) if !value.trim().is_empty() => value.trim().parse().unwrap_or(default),
+        _ => default,
     }
 }
 
