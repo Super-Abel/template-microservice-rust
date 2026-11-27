@@ -13,7 +13,7 @@ Le service d'exemple est éclaté en un crate par couche, et c'est Cargo qui tie
 | `templates/service/crates/domain` | `svc-template-domain` | `kit-core` seulement |
 | `templates/service/crates/application` | `svc-template-application` | `domain` |
 | `templates/service/crates/infrastructure` | `svc-template-infrastructure` | `domain`, `application` |
-| `templates/service/crates/api` | `svc-template-api` | `domain`, `application` |
+| `templates/service/crates/api` | `svc-template-api` | `domain`, `application` — les deux adaptateurs entrants, `routes` et `graphql` |
 | `templates/service` | `svc-template` (bins `svc-template`, `svc-template-worker`) | les quatre : la couture de composition |
 
 Les clés de dépendance gardent le nom de la couche (`domain = { path = "../domain", package = "svc-template-domain" }`), donc le code se lit `use domain::Sample;` même quand deux services coexistent dans le workspace. `templates/service/tests/layering.rs` refuse un `Cargo.toml` qui accorderait plus.
@@ -28,7 +28,7 @@ cargo run -p svc-template
 make new-service NAME=billing
 ```
 
-`make up` lance Postgres, l'API et la passerelle sur http://127.0.0.1:8080 (`/api/template/samples`). L'exemple stocke les échantillons en mémoire. Postgres est là pour le prochain adaptateur SQL.
+`make up` lance Postgres, l'API et la passerelle sur http://127.0.0.1:8080 (`/api/template/samples`, et `/graphql` pour le document). L'exemple stocke les échantillons en mémoire. Postgres est là pour le prochain adaptateur SQL.
 
 ## Nouveau service
 
