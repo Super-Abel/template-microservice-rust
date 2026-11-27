@@ -29,6 +29,9 @@ The nearest `AGENTS.md` wins. This file applies to the whole workspace.
 23. A write to an existing resource requires `If-Match` and the `ETag` is the aggregate version: absent answers 428, unreadable 400, stale 409. A create answers 201 with `Location` and `ETag`, a delete 204 with no body.
 24. The version is checked twice — the aggregate rejects a stale caller, the `WHERE version = …` predicate closes the window before that write is committed.
 25. A page size outside the served window is refused with 400, not clamped. So is a cursor whose HMAC does not verify. The cursor bytes are shared with the Python template and pinned by a test.
+26. GraphQL is a second adapter over the same use cases, never a second implementation: `api::graphql` calls `application`, reads the page policy from `api::contract`, and a resolver that needs an `if` about the data has a rule in the wrong crate. `tests/layering.rs` refuses a transport framework anywhere but in `api`.
+27. A document is bounded by what the boot decided: `KIT_GRAPHQL_MAX_DEPTH` and `KIT_GRAPHQL_MAX_COMPLEXITY`, one compiled `Schema` shared by every request, introspection and the console development-only, and a mutation asks for `Idempotency-Key` because one POST carries both verbs.
+28. A `DomainError` reaches a client through `refusal` and nowhere else: the dependency is built with `custom-error-conversion`, so an unmapped error does not compile, and `guarded` masks at the response boundary any error carrying a `source`.
 
 ## Commands
 
@@ -69,6 +72,7 @@ Read these before changing a layer, a port or the relay.
 - `docs/adr-0002-outbox-relay-and-idempotency.md` — the claim, the awaited confirmation, the body hash.
 - `docs/adr-0003-boot-gate.md` — what a refusal says, and where a variable may be read.
 - `docs/adr-0004-the-rest-cycle.md` — the ETag as version, the two guards, the signed keyset cursor.
+- `docs/adr-0005-rest-and-graphql-cohabit.md` — one seam, one refusal, and the three places this library forced a different mechanism than the Python template.
 
 ## Platform pitfalls
 
