@@ -136,7 +136,7 @@ stop() {
     PID=""
     local tick
     for tick in $(seq 50); do
-        curl -s -o /dev/null --max-time 1 "$BASE/health" || return 0
+        curl -s -o /dev/null --max-time 1 "$BASE/health/live" || return 0
         sleep 0.1
     done
     # Fatal, not counted: every boot after this one would certify the process still holding the
@@ -159,7 +159,8 @@ start() { # start <KEY=VAL ...> — the base set is applied first, so an argumen
     PID=$!
     local tick
     for tick in $(seq 100); do
-        [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 1 "$BASE/health")" = "200" ] && return 0
+        [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 1 "$BASE/health/live")" = "200" ] &&
+            return 0
         kill -0 "$PID" 2>/dev/null || return 1
         sleep 0.1
     done
@@ -182,8 +183,9 @@ echo
 echo "== boot: development, memory store, port $PORT"
 start || { echo "  FAIL the service did not come up"; sed 's/^/       /' "$LOG"; exit 1; }
 
-check "GET /health" 200 "$(call GET /health '' '' '')"
+check "GET /health/live" 200 "$(call GET /health/live '' '' '')"
 check "GET /health/ready" 200 "$(call GET /health/ready '' '' '')"
+check "one name per fact: the bare /health is gone" 404 "$(call GET /health '' '' '')"
 
 check "a document without a token is a 401 problem" 401 \
     "$(gql '' '' '{"query":"{ __typename }"}')"
@@ -305,20 +307,47 @@ check "the process refused to start" 1 "$REFUSED"
 contains "  and said why" "KIT_CURSOR_SECRET" "$LOG"
 
 echo
-echo "== gateway: the shipped nginx.conf parses"
-if command -v docker >/dev/null 2>&1; then
-    if docker run --rm --add-host api:127.0.0.1 \
-        -v "$ROOT/deploy/compose/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
-        nginx:1.27-alpine nginx -t >"$LOG" 2>&1; then
-        echo "  ok   nginx -t accepted deploy/compose/nginx.conf"
+echo "== gateway: the shipped nginx.conf parses, and liveness is all it publishes"
+if ! command -v docker >/dev/null 2>&1; then
+    echo "  skip docker is not installed"
+elif ! docker info >/dev/null 2>&1; then
+    echo "  skip the docker daemon is not reachable"
+else
+    # The config is copied into the container, not bind mounted: Git Bash mangles a `-v` path
+    # into a host directory named `nginx.conf;C`, and nginx then tests its own image default —
+    # a green line about a file nobody read.
+    docker rm -f kit-smoke-upstream kit-smoke-gateway >/dev/null 2>&1
+    docker network rm kit-smoke-gw >/dev/null 2>&1
+    if docker network create kit-smoke-gw >"$LOG" 2>&1 &&
+        docker run -d --name kit-smoke-upstream --network kit-smoke-gw --network-alias api \
+            nginx:1.27-alpine sh -c 'echo "server { listen 8080; location / { return 200 \$request_uri; } }" >/etc/nginx/conf.d/default.conf && nginx -g "daemon off;"' \
+            >>"$LOG" 2>&1 &&
+        docker run -d --name kit-smoke-gateway --network kit-smoke-gw nginx:1.27-alpine \
+            >>"$LOG" 2>&1 &&
+        docker cp "$ROOT/deploy/compose/nginx.conf" \
+            kit-smoke-gateway:/etc/nginx/conf.d/default.conf >>"$LOG" 2>&1 &&
+        docker exec kit-smoke-gateway sh -c 'nginx -t && nginx -s reload' >>"$LOG" 2>&1; then
+        echo "  ok   nginx accepted deploy/compose/nginx.conf"
         PASS=$((PASS + 1))
+        sleep 1
+        # The upstream answers with the path it was handed, which is the only fact a rewrite
+        # can get wrong and the one no `nginx -t` will ever notice.
+        received() {
+            docker exec kit-smoke-gateway sh -c \
+                "wget -q -O - -T 3 http://127.0.0.1:8080$1" 2>/dev/null
+        }
+        check "the gateway publishes liveness" "/health/live" \
+            "$(received /api/template/health/live)"
+        check "  a readiness probe lands in the authenticated prefix instead" \
+            "/template/health/ready" "$(received /api/template/health/ready)"
+        check "  the document door arrives whole" "/graphql" "$(received /graphql)"
     else
-        echo "  FAIL nginx rejected the gateway config:"
+        echo "  FAIL the gateway would not boot with the shipped config:"
         sed 's/^/       /' "$LOG"
         FAIL=$((FAIL + 1))
     fi
-else
-    echo "  skip docker is not installed"
+    docker rm -f kit-smoke-upstream kit-smoke-gateway >/dev/null 2>&1
+    docker network rm kit-smoke-gw >/dev/null 2>&1
 fi
 
 printf '\n%s checks passed, %s failed\n' "$PASS" "$FAIL"

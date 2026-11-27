@@ -283,6 +283,9 @@ async fn a_missing_sample_is_a_problem_document() {
 #[tokio::test]
 async fn the_platform_routes_answer_without_a_token() {
     let app = app(Arc::default());
+    let live = get(&app, "/health/live", None).await;
+    assert_eq!(live.status(), StatusCode::OK);
+
     let ready = get(&app, "/health/ready", None).await;
     assert_eq!(ready.status(), StatusCode::OK);
     assert_eq!(json_of(ready).await["status"], "ok");

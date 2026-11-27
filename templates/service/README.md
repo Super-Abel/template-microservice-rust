@@ -38,10 +38,14 @@ grâce à `memory://` ; `migrate` et le relais le refusent.
 
 ## Santé
 
-`/health` répond toujours, `/health/ready` rend 503 si une sonde échoue (750 ms maximum par
+`/health/live` répond toujours, `/health/ready` rend 503 si une sonde échoue (750 ms maximum par
 sonde, Postgres, RabbitMQ, Redis), `/health/ports` compare les dépendances déclarées par
 `config.yaml` et `src/manifest.rs` à celles que `KIT_SERVICES_ACTIFS` a trouvées au
 démarrage. Les sondes arrivent en closures : `api` ne nomme aucun driver.
+
+La passerelle ne publie que la vivance, et avec `location =` : un préfixe transmettrait aussi
+`/health/ready` et `/health/ports`, qui décrivent les dépendances d'un service à un client sans
+jeton. `scripts/smoke.sh` le vérifie en regardant quel chemin l'amont reçoit.
 
 ## Ajouter une feature
 
