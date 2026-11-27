@@ -2,12 +2,12 @@
 
 COV_MIN ?= 90
 
-.PHONY: help check test lint coverage run migrate worker new-service hooks secrets up down
+.PHONY: help check test lint coverage run migrate worker new-service hooks secrets up down smoke
 
 help: ## List targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "%-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-check: lint test ## Every gate a commit has to pass
+check: lint test smoke ## Every gate a commit has to pass
 
 test: ## Unit and boundary tests
 	cargo test --workspace
@@ -24,6 +24,9 @@ coverage: ## Branch coverage gate on the inner layers (rule 15)
 
 run: ## Start the example service on port 8080
 	cargo run -p svc-template
+
+smoke: ## Boot the binary and drive both doors over a socket (builds first)
+	bash scripts/smoke.sh
 
 migrate: ## Apply the platform DDL, then the service tables
 	cargo run -p svc-template -- migrate

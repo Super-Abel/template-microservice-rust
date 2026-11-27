@@ -33,3 +33,19 @@ make new-service NAME=billing
 ## Nouveau service
 
 `make new-service NAME=billing` copie `templates/service` vers `services/billing`, renomme les cinq paquets (`billing`, `billing-domain`, `billing-application`, `billing-infrastructure`, `billing-api`), ajoute `COPY services/billing` au `Dockerfile` et déclare `services/billing` dans `members` du `Cargo.toml` racine. Le nom doit être en minuscules, chiffres et tirets.
+
+## Commandes
+
+| Commande | Rôle |
+|---|---|
+| `make check` | lint, tests et fumée : tout ce qu'un commit doit passer |
+| `make lint` | `cargo fmt --check` et clippy `-D warnings` |
+| `make test` | `cargo test --workspace` |
+| `make coverage` | Porte de couverture (branche ≥ 90 %) sur `domain` + `application` |
+| `make smoke` | Boot du binaire et les deux portes sur une vraie socket |
+| `make run` | L'exemple sur 8080 |
+| `make migrate` / `make worker` | DDL, puis le relais d'outbox |
+| `make hooks` / `make secrets` | Hooks Git, scan gitleaks |
+| `make up` / `make down` | Coffre, Postgres, RabbitMQ, Redis, API, worker et passerelle |
+
+`make test` appelle le routeur en process : il ne voit ni un binaire qui refuse de démarrer, ni une variable d'environnement que personne ne lit, ni une en-tête de réponse qu'un client reçoit vraiment. `scripts/smoke.sh` comble ce trou. Il construit, lance `svc-template.exe` sur 18099, fabrique son propre HS256 avec openssl, et promène le cycle complet d'une ligne — écrite en REST, lue en GraphQL, reprise au cursor près — avant de redémarrer le process trois fois pour prouver que `KIT_GRAPHQL_MAX_DEPTH`, `KIT_GRAPHQL_MAX_COMPLEXITY` et le secret de gabarit sont lus par le binaire, et non par le test. `deploy/compose/nginx.conf` est validé par `nginx -t` quand Docker est présent.
