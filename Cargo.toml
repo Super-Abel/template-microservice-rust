@@ -10,7 +10,7 @@ members = [
 
 [workspace.package]
 edition = "2021"
-license = "UNLICENSED"
+license = "MIT"
 version = "0.1.0"
 # The floor is the highest one any dependency imposes, not the lowest this repository happens to
 # build with: async-graphql 7.2.1 declares 1.89, so a newcomer on 1.85 would be refused by cargo
