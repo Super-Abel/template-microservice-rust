@@ -39,6 +39,19 @@ services:
     ports:
       - "127.0.0.1:6379:6379"
 
+  migrate:
+    build:
+      context: ../..
+      dockerfile: templates/service/Dockerfile
+    command: ["svc-template", "migrate"]
+    restart: "no"
+    environment:
+      KIT_APP_ENV: development
+      KIT_DATABASE_URL: postgres://app:change-me@postgres:5432/svc_template
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   api:
     build:
       context: ../..
@@ -50,7 +63,7 @@ services:
       KIT_HOST: 0.0.0.0
       KIT_PORT: "8080"
       KIT_DATABASE_URL: postgres://app:change-me@postgres:5432/svc_template
-      KIT_AMQP_URL: amqp://app:change-me@rabbitmq:5672/
+      KIT_AMQP_URL: amqp://app:change-me@rabbitmq:5672/%2f
       KIT_REDIS_URL: redis://redis:6379/0
       KIT_DEV_JWT_SECRET: local-development-secret-32-bytes!
       KIT_CURSOR_SECRET: local-cursor-secret-32-bytes-long!
@@ -61,8 +74,8 @@ services:
       KIT_GRAPHQL_MAX_DEPTH: "5"
       KIT_GRAPHQL_MAX_COMPLEXITY: "200"
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   worker:
     build:
@@ -72,13 +85,13 @@ services:
     environment:
       KIT_APP_ENV: development
       KIT_DATABASE_URL: postgres://app:change-me@postgres:5432/svc_template
-      KIT_AMQP_URL: amqp://app:change-me@rabbitmq:5672/
+      KIT_AMQP_URL: amqp://app:change-me@rabbitmq:5672/%2f
       KIT_DEV_JWT_SECRET: local-development-secret-32-bytes!
       KIT_CURSOR_SECRET: local-cursor-secret-32-bytes-long!
       KIT_SERVICES_ACTIFS: api
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       rabbitmq:
         condition: service_started
 

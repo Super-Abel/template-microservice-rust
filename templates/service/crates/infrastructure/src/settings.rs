@@ -41,7 +41,7 @@ impl Settings {
             service_name: string("KIT_SERVICE_NAME", "svc-template"),
             app_env: string("KIT_APP_ENV", "development"),
             database_url: string("KIT_DATABASE_URL", "memory://template"),
-            amqp_url: string("KIT_AMQP_URL", "amqp://app:change-me@localhost:5672/"),
+            amqp_url: string("KIT_AMQP_URL", "amqp://app:change-me@localhost:5672/%2f"),
             redis_url: string("KIT_REDIS_URL", "redis://localhost:6379/0"),
             jwt_audience: string("KIT_JWT_AUDIENCE", "api"),
             dev_jwt_secret: string("KIT_DEV_JWT_SECRET", ""),

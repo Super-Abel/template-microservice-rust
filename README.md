@@ -28,7 +28,7 @@ cargo run -p svc-template
 make new-service NAME=billing
 ```
 
-`make up` lance Postgres, l'API et la passerelle sur http://127.0.0.1:8080 (`/api/template/samples`, et `/graphql` pour le document). L'exemple stocke les échantillons en mémoire. Postgres est là pour le prochain adaptateur SQL.
+`make up` lance Postgres, l'API et la passerelle sur http://127.0.0.1:8080 (`/api/template/samples`, et `/graphql` pour le document). La pile applique les migrations, puis l'API écrit dans Postgres. `cargo run -p svc-template` seul garde les échantillons en mémoire.
 
 ## Nouveau service
 
