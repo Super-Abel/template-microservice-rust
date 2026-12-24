@@ -28,12 +28,13 @@ $now RETURNING` marks it and hands the rows back. A relay killed mid-batch relea
 after 30 seconds, so an event is late rather than lost. Two relays are then disjoint without a
 coordinator, which is what `docs/rules.md` rule 5 promises.
 
-**The confirmation is awaited.** `LapinPublisher::publish` resolves only after the broker
-answers the publish confirmation. `application::relay_once` stamps `published_at` afterwards,
-with `AND published_at IS NULL` so a second stamp cannot rewrite history. The stamp takes the
-confirm instant, not the tick instant. The ordering is a rule, so it lives in `application`
-and is tested against a fake publisher that can refuse; the SQL is a mechanism and stays in
-`infrastructure`.
+**The confirmation is awaited.** `LapinPublisher` puts its channel in confirm mode and sends
+persistent messages, so `publish` resolves only after the broker acks; a nack is a failure. A
+failed publish drops the channel and the next one opens a new connection.
+`application::relay_once` stamps `published_at` afterwards, with `AND published_at IS NULL` so
+a second stamp cannot rewrite history. The stamp takes the confirm instant, not the tick
+instant. The ordering is a rule, so it lives in `application` and is tested against a fake
+publisher that can refuse; the SQL is a mechanism and stays in `infrastructure`.
 
 **The key is the body.** A `POST` without `Idempotency-Key` is a `400` in
 `application/problem+json`. The route keeps the raw `Bytes`, hashes them with
